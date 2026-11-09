@@ -8,7 +8,8 @@ branding:
 
 # Runs in a job of a workflow triggered by `on: workflow_run` for the
 # benchmark workflow. The job must grant `actions: read`, `id-token: write`
-# and `pull-requests: read`; a composite action cannot grant them itself.
+# and `pull-requests: read`, plus `contents: read` with
+# `baseline_artifact_prefix`; a composite action cannot grant them itself.
 inputs:
   benchmark:
     description: Benchmark series to upload to, 1-64 chars from [A-Za-z0-9._-].
@@ -27,6 +28,36 @@ inputs:
       the same. Prefixes relative paths in source links.
     required: false
     default: ""
+  baseline_artifact_prefix:
+    description: >-
+      Turns on same-runner comparisons. The benchmark job measures the pull
+      request's base commit first and uploads its report as the artifact
+      `<prefix>-<run attempt>-<base sha>` before it checks out the pull
+      request. When the relay can verify that artifact (see the README), it
+      uploads both reports as one pair; otherwise the head report alone,
+      compared against the historical baseline. "" relays the head only.
+    required: false
+    default: ""
+  baseline_report_file:
+    description: Path of the JSON report inside the baseline artifact.
+    required: false
+    default: report.json
+  head_step:
+    description: >-
+      Name of the benchmark job's step that checks out the pull request's
+      code. The baseline artifact must be uploaded before it starts.
+    required: false
+    default: Check out the head revision
+  trusted_paths:
+    description: >-
+      Newline-separated repository paths a pull request must not change for
+      its baseline to be trusted, besides the workflow file that ran: the
+      files the benchmark job runs before `head_step`. A path ending in `/`
+      covers everything under it.
+    required: false
+    default: |
+      .github/workflows/
+      .github/actions/
 
 runs:
   using: composite
@@ -56,6 +87,30 @@ runs:
         run-id: ${{ github.event.workflow_run.id }}
         github-token: ${{ github.token }}
 
+    # Reads only GitHub's records of the run (artifacts, job steps, the pull
+    # request's changed files), never the artifacts' contents.
+    - name: Verify the baseline
+      id: pair
+      if: steps.pr.outputs.number && inputs.baseline_artifact_prefix != ''
+      shell: bash
+      env:
+        WORK_DIR: ${{ steps.pr.outputs.dir }}
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        BASELINE_ARTIFACT_PREFIX: ${{ inputs.baseline_artifact_prefix }}
+        HEAD_STEP: ${{ inputs.head_step }}
+        TRUSTED_PATHS: ${{ inputs.trusted_paths }}
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/verify-pair.sh"
+
+    - name: Download the baseline
+      if: steps.pair.outputs.baseline_artifact
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      with:
+        name: ${{ steps.pair.outputs.baseline_artifact }}
+        path: ${{ steps.pr.outputs.dir }}/baseline
+        run-id: ${{ github.event.workflow_run.id }}
+        github-token: ${{ github.token }}
+
     - name: Prepare the report
       if: steps.pr.outputs.number
       shell: bash
@@ -63,6 +118,10 @@ runs:
         WORK_DIR: ${{ steps.pr.outputs.dir }}
         REPORT_FILE: ${{ inputs.report_file }}
         SOURCE_ROOT: ${{ inputs.source_root }}
+        BASELINE_FILE: ${{ inputs.baseline_report_file }}
+        BASELINE_SHA: ${{ steps.pair.outputs.baseline_sha }}
+        RUN_ID: ${{ github.event.workflow_run.id }}
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       run: bash "$GITHUB_ACTION_PATH/scripts/prepare.sh"
 
     - name: Upload the report
