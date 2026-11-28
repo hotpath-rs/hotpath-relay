@@ -23,8 +23,10 @@ inputs:
     default: report.json
   source_root:
     description: >-
-      Build workspace root relative to the repository root, "" when they are
-      the same. Prefixes relative paths in source links.
+      Build workspace root relative to the repository root, prefixing relative
+      paths in source links. Empty (the default) keeps the value hotpath
+      resolved into the report; "." forces the repository root; any other
+      relative path overrides the report's value.
     required: false
     default: ""
 

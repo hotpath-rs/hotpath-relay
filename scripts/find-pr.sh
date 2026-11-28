@@ -37,6 +37,18 @@ check_relative() {
 }
 check_relative report_file "$REPORT_FILE"
 check_relative source_root "$SOURCE_ROOT"
+# Empty means automatic (prepare.sh checks the report's own value) and `.` the
+# repository root.
+case "$SOURCE_ROOT" in
+  [A-Za-z]:*)
+    echo "::error::the source_root input must be a path relative to the repository root, without a drive letter"
+    exit 1
+    ;;
+esac
+if [ "$(printf %s "$SOURCE_ROOT" | wc -c)" -gt 1024 ]; then
+  echo "::error::the source_root input must be at most 1024 bytes"
+  exit 1
+fi
 
 if [ "${GITHUB_EVENT_NAME:-}" != workflow_run ]; then
   echo "::error::hotpath-relay must run in a workflow triggered by 'on: workflow_run', not '${GITHUB_EVENT_NAME:-}'"

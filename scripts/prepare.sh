@@ -35,9 +35,22 @@ fi
 # one, which the server accepts only for a `pull_request` report. The pull
 # request fields come from the lookup. Every other key of `meta` is kept,
 # `policy` included. Compact, the form the benchmark job's size check measured.
+#
+# `source_root`: without the input the report's own value is kept when it is a
+# relative repository path, the client having resolved it from the checkout,
+# and removed otherwise, so hotpath.rs links no source rather than a guessed
+# one. `.` forces the repository root, any other input overrides the report.
 if ! jq -c --arg source_root "$SOURCE_ROOT" --slurpfile pr "$WORK_DIR/pr.json" '
+  def relative_root:
+    type == "string" and utf8bytelength <= 1024
+    and (test("^/|^[A-Za-z]:|\\\\") | not)
+    and (explode | all(. >= 32 and . != 127))
+    and (split("/") | all(. != ".."));
   if type != "object" then error("the report is not a JSON object") else . end
-  | .meta.source_root = $source_root
+  | if $source_root == "" then
+      if .meta.source_root | relative_root then . else del(.meta.source_root) end
+    elif $source_root == "." then .meta.source_root = ""
+    else .meta.source_root = $source_root end
   | .meta.ci.event = "pull_request"
   | .meta.git.base_sha = $pr[0].base.sha
   | .meta.ci.pull_request += {
