@@ -31,21 +31,24 @@ if [ "$size" -gt "$max_raw_bytes" ]; then
   exit 1
 fi
 
+# A `source_root` that is a path relative to the repository root.
+relative_root='def relative_root:
+  type == "string" and utf8bytelength <= 1024
+  and (test("^/|^[A-Za-z]:|\\\\") | not)
+  and (explode | all(. >= 32 and . != 127))
+  and (split("/") | all(. != ".."));'
+if [ -n "$SOURCE_ROOT" ] && ! jq -en --arg root "$SOURCE_ROOT" "$relative_root"' $root | relative_root' > /dev/null; then
+  echo "::error::the source_root input must be '.' or a path relative to the repository root of at most 1024 bytes, without '..' segments, backslashes, control characters or a drive letter"
+  exit 1
+fi
+
 # The event is stamped, not trusted: the relay's token is a `workflow_run`
 # one, which the server accepts only for a `pull_request` report. The pull
 # request fields come from the lookup. Every other key of `meta` is kept,
 # `policy` included. Compact, the form the benchmark job's size check measured.
-#
-# `source_root`: without the input the report's own value is kept when it is a
-# relative repository path, the client having resolved it from the checkout,
-# and removed otherwise, so hotpath.rs links no source rather than a guessed
-# one. `.` forces the repository root, any other input overrides the report.
-if ! jq -c --arg source_root "$SOURCE_ROOT" --slurpfile pr "$WORK_DIR/pr.json" '
-  def relative_root:
-    type == "string" and utf8bytelength <= 1024
-    and (test("^/|^[A-Za-z]:|\\\\") | not)
-    and (explode | all(. >= 32 and . != 127))
-    and (split("/") | all(. != ".."));
+# Without the `source_root` input the report's own value, resolved by the
+# client, is kept when valid and removed otherwise; `.` is the repository root.
+if ! jq -c --arg source_root "$SOURCE_ROOT" --slurpfile pr "$WORK_DIR/pr.json" "$relative_root"'
   if type != "object" then error("the report is not a JSON object") else . end
   | if $source_root == "" then
       if .meta.source_root | relative_root then . else del(.meta.source_root) end

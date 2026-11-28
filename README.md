@@ -31,18 +31,6 @@ jobs:
           benchmark: my_benchmark
 ```
 
-## Source links
-
-The `source_root` input sets the build workspace path, relative to the repository root, that prefixes the source links of the uploaded report:
-
-| `source_root` | Uploaded `meta.source_root` |
-|---|---|
-| omitted or `""` (default) | the value hotpath resolved into the report, when it is a relative path; otherwise none, and hotpath.rs links no source |
-| `.` | `""`: the repository root |
-| a relative directory, e.g. `bench` | that directory |
-
-Leave it unset unless the report's own value is wrong.
-
-Compatibility: in `v1.0.0` an empty `source_root` forced repository-root links; it now means automatic resolution. Workflows that pass `source_root: ""` to force the repository root pass `source_root: .` instead.
+Source links: the `source_root` input defaults to automatic, keeping the build workspace path hotpath resolved into the report (none when it is not a valid relative path, so hotpath.rs links no source); `.` forces the repository root and a relative directory overrides the report's value. In `v1.0.0` an empty `source_root` forced repository-root links: workflows that relied on that pass `source_root: .` instead.
 
 The benchmark workflow, inputs and troubleshooting: [setup and usage docs](https://hotpath.rs/ci_integration).

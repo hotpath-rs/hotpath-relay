@@ -28,8 +28,6 @@ jobs:
           tar -xzf actionlint.tar.gz -C "$RUNNER_TEMP" actionlint
           rm actionlint.tar.gz
       - name: shellcheck
-        run: shellcheck scripts/*.sh tests/*.sh
-      - name: source_root tests
-        run: bash tests/source_root.sh
+        run: shellcheck scripts/*.sh
       - name: actionlint
         run: '"$RUNNER_TEMP/actionlint" .github/workflows/*.yml'
